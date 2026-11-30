@@ -289,7 +289,8 @@ private fun Loaded(m: ModuleDetail, onBack: () -> Unit, onTakeQuiz: (String) -> 
     val sectionCount = m.pages.size.coerceAtLeast(1)
     // Read aloud (feature/listen): the lesson as it is laid out.
     val listenWords = remember(m) { org.nuruplace.member.feature.listen.ListenScript.paragraphs(moduleListenPieces(m)) }
-    val listen = org.nuruplace.member.feature.listen.rememberListen(listenWords)
+    // Brian everywhere: the server reads the lesson in Brian's voice; these words stay for the device voice.
+    val listen = org.nuruplace.member.feature.listen.rememberNarratedListen(listenWords, org.nuruplace.member.feature.listen.NarratedReading.Lesson(m.moduleId))
 
     Box(Modifier.fillMaxSize().background(ML.cream)) {
         Column(Modifier.fillMaxSize().imePadding()) {

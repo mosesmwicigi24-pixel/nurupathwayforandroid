@@ -35,6 +35,16 @@ import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFact
  *  not mark no-store (Giving Cycle 6: private documents are never cached). */
 internal fun storableLastGoodCopy(successful: Boolean, noStore: Boolean): Boolean = successful && !noStore
 
+/** The wire's JSON settings — the one instance the client decodes with, so a
+ *  test can decode a contract's verbatim body exactly as the app will. */
+@OptIn(ExperimentalSerializationApi::class)
+internal val MemberWireJson: Json = Json {
+    ignoreUnknownKeys = true
+    coerceInputValues = true
+    encodeDefaults = true
+    namingStrategy = JsonNamingStrategy.SnakeCase   // camelCase ↔ snake_case, like the iOS decoder
+}
+
 /** Process-wide HTTP holder, initialised once from the Application. */
 object Net {
     lateinit var client: ApiClient
@@ -60,13 +70,7 @@ class ApiClient(context: Context) {
      *  screen exit) that must outlive a composable's own lifecycle scope. */
     val bgScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
-    @OptIn(ExperimentalSerializationApi::class)
-    private val json = Json {
-        ignoreUnknownKeys = true
-        coerceInputValues = true
-        encodeDefaults = true
-        namingStrategy = JsonNamingStrategy.SnakeCase   // camelCase ↔ snake_case, like the iOS decoder
-    }
+    private val json = MemberWireJson
 
     private val jsonMedia = "application/json".toMediaType()
     private val refreshLock = Any()

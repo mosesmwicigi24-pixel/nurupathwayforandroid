@@ -140,6 +140,38 @@ interface MemberApi {
     suspend fun planNarrationAudio(@Path("id") planId: String, @Path("day") day: Int, @Path("part") part: String,
         @Path("version") version: String, @Path("index") index: Int): ResponseBody
 
+    // Brian everywhere (owner, 2026-11-30): the other four readers are narrated
+    // exactly as plans are — a `{ words, version }` script built server-side
+    // from the member's own authorized read, then one audio/mpeg per paragraph.
+    // ReaderNarration.kt chooses between them; ReadAloud plays them.
+    @GET("modules/{id}/narration")
+    suspend fun moduleNarration(@Path("id") moduleId: String): NarrationManifest
+
+    @Streaming
+    @POST("modules/{id}/narration/{version}/{index}/audio")
+    suspend fun moduleNarrationAudio(@Path("id") moduleId: String, @Path("version") version: String, @Path("index") index: Int): ResponseBody
+
+    @GET("growth/devotional/narration")
+    suspend fun devotionalNarration(): NarrationManifest
+
+    @Streaming
+    @POST("growth/devotional/narration/{version}/{index}/audio")
+    suspend fun devotionalNarrationAudio(@Path("version") version: String, @Path("index") index: Int): ResponseBody
+
+    @GET("me/letters/{id}/narration")
+    suspend fun letterNarration(@Path("id") letterId: String): NarrationManifest
+
+    @Streaming
+    @POST("me/letters/{id}/narration/{version}/{index}/audio")
+    suspend fun letterNarrationAudio(@Path("id") letterId: String, @Path("version") version: String, @Path("index") index: Int): ResponseBody
+
+    @GET("home/liturgy/narration")
+    suspend fun liturgyNarration(): NarrationManifest
+
+    @Streaming
+    @POST("home/liturgy/narration/{version}/{index}/audio")
+    suspend fun liturgyNarrationAudio(@Path("version") version: String, @Path("index") index: Int): ResponseBody
+
     @POST("growth/plans/{id}/start")
     suspend fun startPlan(@Path("id") planId: String): Unit
 

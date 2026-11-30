@@ -282,7 +282,8 @@ fun LetterDialog(
 
     // Read aloud (feature/listen) — the letter as the page sets it.
     val listenWords = remember(letter) { org.nuruplace.member.feature.listen.ListenScript.paragraphs(EditorialLetter.listenPieces(letter)) }
-    val listen = org.nuruplace.member.feature.listen.rememberListen(listenWords)
+    // Brian everywhere: the member's own letter in Brian's voice; these words stay for the device voice.
+    val listen = org.nuruplace.member.feature.listen.rememberNarratedListen(listenWords, org.nuruplace.member.feature.listen.NarratedReading.Letter(letter.letterId))
 
     // NuruDialog: the letter reads at the member's own text size (a plain
     // Dialog's window dropped it — NuruDialog.kt).

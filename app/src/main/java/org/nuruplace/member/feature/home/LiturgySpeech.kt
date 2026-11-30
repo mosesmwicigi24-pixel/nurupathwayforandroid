@@ -212,3 +212,26 @@ fun pickLiturgyVoiceLocale(deviceDefault: Locale, isAvailable: (Locale) -> Boole
     }
     return candidates.firstOrNull(isAvailable)
 }
+
+/**
+ * Brian everywhere (owner, 2026-11-30): the liturgy's voices, in the order the
+ * card offers them. The pastor's own recording comes FIRST whenever this band
+ * has a playable one — still its own control (the 2026-08-12 design
+ * correction above: it is a standing word for the hour, never a reading of
+ * today's line). Today's words are then read by the server's "Brian" voice
+ * when its script for this member's liturgy has loaded, and by the device
+ * voice — labelled as such — when it hasn't (offline, narration off, a budget
+ * spent, the provider down).
+ */
+enum class LiturgyVoiceChoice { RECORDING, BRIAN, DEVICE }
+
+fun liturgyVoiceOrder(recordedUrl: String?, brianReady: Boolean): List<LiturgyVoiceChoice> = buildList {
+    if (recordedLiturgyUrlIfPlayable(recordedUrl) != null) add(LiturgyVoiceChoice.RECORDING)
+    if (brianReady) add(LiturgyVoiceChoice.BRIAN)
+    add(LiturgyVoiceChoice.DEVICE)
+}
+
+/** What Listen plays for today's words: the first voice in [order] after the
+ *  recording, which has its own control and never stands in for today's text. */
+fun liturgyListenVoice(order: List<LiturgyVoiceChoice>): LiturgyVoiceChoice =
+    order.firstOrNull { it != LiturgyVoiceChoice.RECORDING } ?: LiturgyVoiceChoice.DEVICE
