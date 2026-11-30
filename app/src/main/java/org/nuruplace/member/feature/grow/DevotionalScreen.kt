@@ -71,7 +71,8 @@ fun DevotionalScreen(onBack: () -> Unit) {
         val pal = DevotionalPalette(ReaderMode.night)
         // Read aloud (feature/listen): title, verse, body, then the question.
         val listenWords = remember(d) { org.nuruplace.member.feature.listen.ListenScript.paragraphs(devotionalListenPieces(d)) }
-        val listen = org.nuruplace.member.feature.listen.rememberListen(listenWords)
+        // Brian everywhere: today's devotional in Brian's voice; these words stay for the device voice.
+        val listen = org.nuruplace.member.feature.listen.rememberNarratedListen(listenWords, org.nuruplace.member.feature.listen.NarratedReading.Devotional)
 
         var reflection by remember(d.devotionalId) { mutableStateOf(d.myReflection ?: "") }
         var saved by remember(d.devotionalId) { mutableStateOf(d.myReflection != null) }

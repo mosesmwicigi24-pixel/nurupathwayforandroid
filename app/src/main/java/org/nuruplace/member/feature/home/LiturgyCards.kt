@@ -151,6 +151,30 @@ fun LiturgyCard(canManageRecordings: Boolean = false) {
     val onToggleListen: (() -> Unit)? = if (listenOffered) ({ LiturgyVoice.toggleListen(context, l) }) else null
     val onToggleRecorded: (() -> Unit)? =
         if (recordedOffered) ({ LiturgyVoice.toggleRecorded(context, recordedUrl!!) }) else null
+    // Brian everywhere (owner, 2026-11-30): Listen reads today's words in the
+    // server's "Brian" voice — this member's own /home/liturgy/narration
+    // script, played by ReadAloud like every other reader — and keeps this
+    // card's device voice (LiturgyVoice, unchanged) for when Brian can't be
+    // had. The pastor's recording is untouched and still comes first
+    // (liturgyVoiceOrder). Brian holds the card the way either control does:
+    // the recording hides while he reads, and leaving the screen stops him.
+    val liturgyWords = remember(l) { listOf(liturgySpeechScript(l)).filter { it.isNotBlank() } }
+    val brian = org.nuruplace.member.feature.listen.rememberReaderListen(
+        liturgyWords, org.nuruplace.member.feature.listen.NarratedReading.Liturgy,
+    )
+    val brianListen = brian.controller
+    val voiceOrder = liturgyVoiceOrder(recordedUrl, brianReady = brian.brianReady && brianListen.available)
+    val brianSpeaking = brianListen.active && brianListen.playing
+    val deviceVoiceSpeaking = listenSpeaking || (brianListen.active && brianListen.deviceFallback)
+    val onToggleNarratedListen: (() -> Unit)? = when {
+        // The device voice already reading: Listen stops it, as it always has.
+        listenSpeaking -> onToggleListen
+        // Brian loaded: Listen stops him, or picks up after an interruption.
+        brianListen.active -> ({ if (brianListen.playing) brianListen.stop() else brianListen.toggle() })
+        listenOffered && liturgyListenVoice(voiceOrder) == LiturgyVoiceChoice.BRIAN -> ({ brianListen.toggle() })
+        else -> onToggleListen
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (brianListen.active) brianListen.stop() }
     if (showRecorder) {
         LiturgyRecorderSheet(onDismiss = { showRecorder = false })
     }
@@ -204,10 +228,11 @@ fun LiturgyCard(canManageRecordings: Boolean = false) {
                 Column(Modifier.align(Alignment.TopStart).padding(16.dp)) {
                     LitKicker(
                         Modifier, partGlyph, partLabel, l.isSunday, onArt = true, textShadow = textShadow,
-                        speaking = listenSpeaking, onToggleVoice = onToggleListen,
+                        speaking = listenSpeaking || brianSpeaking, onToggleVoice = onToggleNarratedListen,
                         canManageRecordings = canManageRecordings, onOpenRecorder = { showRecorder = true },
                     )
-                    if (onToggleRecorded != null) {
+                    if (deviceVoiceSpeaking) LiturgyDeviceVoiceNote(onArt = true, textShadow = textShadow)
+                    if (onToggleRecorded != null && !brianListen.active) {
                         Spacer(Modifier.height(8.dp))
                         RecordedWordChip(
                             speaking = recordedSpeaking, onArt = true,
@@ -221,10 +246,11 @@ fun LiturgyCard(canManageRecordings: Boolean = false) {
             if (art == null) {
                 LitKicker(
                     Modifier, partGlyph, partLabel, l.isSunday, onArt = false, textShadow = textShadow,
-                    speaking = listenSpeaking, onToggleVoice = onToggleListen,
+                    speaking = listenSpeaking || brianSpeaking, onToggleVoice = onToggleNarratedListen,
                     canManageRecordings = canManageRecordings, onOpenRecorder = { showRecorder = true },
                 )
-                if (onToggleRecorded != null) {
+                if (deviceVoiceSpeaking) LiturgyDeviceVoiceNote(onArt = false, textShadow = textShadow)
+                if (onToggleRecorded != null && !brianListen.active) {
                     Spacer(Modifier.height(8.dp))
                     RecordedWordChip(
                         speaking = recordedSpeaking, onArt = false,
@@ -402,6 +428,20 @@ private fun LiturgyListenButton(speaking: Boolean, onArt: Boolean, onToggle: () 
             modifier = Modifier.size(14.dp),
         )
     }
+}
+
+/** Brian everywhere: while today's words are read by the phone's own voice
+ *  (Brian's script or audio couldn't be had), the card says so plainly — the
+ *  member is never left thinking that is the voice the church chose. */
+@Composable
+private fun LiturgyDeviceVoiceNote(onArt: Boolean, textShadow: Shadow) {
+    Spacer(Modifier.height(6.dp))
+    Text(
+        "Device voice",
+        style = NuruType.micro.copy(shadow = if (onArt) textShadow else null),
+        color = if (onArt) Color(0xFFF2DDA0) else LitDeepGold,
+        fontWeight = FontWeight.SemiBold, maxLines = 1,
+    )
 }
 
 /** The pastor's own recording for THIS band — a control genuinely SEPARATE

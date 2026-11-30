@@ -8,6 +8,10 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class PlanNarrationManifest(val words: List<String>, val version: String)
 
+/** Every narrated reader's manifest (lesson, devotional, Sunday Letter,
+ *  liturgy) has the plan's shape: `{ words, version }` (shared NarrationManifest). */
+typealias NarrationManifest = PlanNarrationManifest
+
 // --- Devotional ---
 @Serializable
 data class Devotional(

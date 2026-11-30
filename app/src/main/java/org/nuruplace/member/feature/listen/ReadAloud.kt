@@ -101,6 +101,9 @@ object ReadAloud {
     private var mediaPlayer: MediaPlayer? = null
     private var narrationFile: File? = null
     internal var testAudioLoader: (suspend (PlanNarration, Int) -> ByteArray)? = null
+    /** Brian everywhere: the lesson, devotional, letter or liturgy script being
+     *  read (ReaderNarration.kt) — null for a plan or a device-voice reading. */
+    private var readerNarration: ReaderNarration? = null
 
     /** Bumped every time the queue is rebuilt, so a callback from words that
      *  were flushed (a skip, a pause, a new reading) is told apart from the
@@ -208,6 +211,7 @@ object ReadAloud {
         if (words.isEmpty() || !offered(context)) return
         paragraphs = words
         this.narration = narration?.takeIf { it.valid() }
+        readerNarration = null
         _state.value = State(Status.PAUSED, key, from.coerceIn(0, words.lastIndex), words.size, isPlan && this.narration == null)
         resume(context)
     }
@@ -259,6 +263,7 @@ object ReadAloud {
         tts?.stop()
         discardAudio()
         narration = null
+        readerNarration = null
         appContext?.let { abandonFocus(it) }
         paragraphs = emptyList()
         _state.update { if (it.status == Status.PLAYING || it.status == Status.PAUSED) State(Status.READY) else it.copy(key = null) }
@@ -269,6 +274,7 @@ object ReadAloud {
         tts?.stop()
         discardAudio()
         narration = null
+        readerNarration = null
         tts?.shutdown()
         tts = null
         appContext?.let { abandonFocus(it) }
@@ -282,6 +288,11 @@ object ReadAloud {
         val gen = ++generation
         engine.stop()
         discardAudio()
+        val readerSource = readerNarration
+        if (readerSource != null) {
+            speakReaderNarration(readerSource, index, gen)
+            return
+        }
         val source = narration
         if (source != null) {
             _state.update { it.copy(status = Status.PLAYING, index = index) }
@@ -361,6 +372,7 @@ object ReadAloud {
     private fun finished() {
         discardAudio()
         narration = null
+        readerNarration = null
         appContext?.let { abandonFocus(it) }
         paragraphs = emptyList()
         _state.value = State(Status.READY)
@@ -373,6 +385,83 @@ object ReadAloud {
         mediaPlayer = null
         narrationFile?.delete()
         narrationFile = null
+    }
+
+    // ---- Brian everywhere (owner, 2026-11-30): the four other readers ----
+    // The lesson, devotional, Sunday Letter and liturgy play their server
+    // script through this same player — the same state, controls, speed,
+    // focus and device-voice fallback as a plan. Codex's plan path above is
+    // untouched (owner rule); these sit beside it.
+
+    /** The one button for a narrated reader: start [key] from the top, pause
+     *  it, or resume it. [source] is null when its script did not load — the
+     *  reading is then the device voice from the start, labelled so. */
+    fun toggleNarrated(context: Context, key: String, words: List<String>, source: ReaderNarration?) {
+        val s = _state.value
+        when {
+            s.isFor(key) && s.status == Status.PLAYING -> pause()
+            s.isFor(key) && s.status == Status.PAUSED -> resume(context)
+            else -> playNarrated(context, key, words, 0, source)
+        }
+    }
+
+    fun playNarrated(context: Context, key: String, words: List<String>, from: Int = 0, source: ReaderNarration?) {
+        if (words.isEmpty() || !offered(context)) return
+        paragraphs = words
+        narration = null
+        readerNarration = source?.takeIf { it.valid() }
+        _state.value = State(Status.PAUSED, key, from.coerceIn(0, words.lastIndex), words.size, startsOnDeviceVoice(readerNarration))
+        resume(context)
+    }
+
+    /** Paragraph [index] in Brian's voice: fetched, then played; any failure
+     *  reads it — and the rest — in the device voice instead. */
+    private fun speakReaderNarration(source: ReaderNarration, index: Int, gen: Int) {
+        _state.update { it.copy(status = Status.PLAYING, index = index) }
+        narrationJob = scope.launch {
+            var pending: File? = null
+            try {
+                withContext(Dispatchers.IO) {
+                    val context = appContext ?: error("Reader is unavailable")
+                    val file = File.createTempFile("nuru-read-", ".mp3", context.cacheDir)
+                    pending = file
+                    writeNarrationAudio(Net.client.api.narrationAudio(source, index), file)
+                }
+                if (gen != generation || _state.value.status != Status.PLAYING) return@launch
+                val file = pending ?: error("Audio is unavailable")
+                val player = MediaPlayer()
+                mediaPlayer = player
+                FileInputStream(file).use { player.setDataSource(it.fd) }
+                player.setAudioAttributes(speechAttributes)
+                player.prepare()
+                player.playbackParams = player.playbackParams.setSpeed(AppPrefs.listenSpeed)
+                player.setOnCompletionListener {
+                    if (gen == generation && _state.value.status == Status.PLAYING) {
+                        if (index < paragraphs.lastIndex) speakFrom(index + 1) else finished()
+                    }
+                }
+                player.setOnErrorListener { _, _, _ ->
+                    readerFallBack(gen, index)
+                    true
+                }
+                narrationFile = file
+                pending = null
+                player.start()
+            } catch (error: Exception) {
+                if (!fallsBackToDeviceVoice(error)) throw error
+                readerFallBack(gen, index)
+            } finally {
+                pending?.delete()
+            }
+        }
+    }
+
+    private fun readerFallBack(gen: Int, index: Int) {
+        if (gen == generation && _state.value.status == Status.PLAYING) {
+            readerNarration = null
+            _state.update { it.copy(deviceFallback = true) }
+            speakFrom(index)
+        }
     }
 
     private fun errored(utteranceId: String?) {
