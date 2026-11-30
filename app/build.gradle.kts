@@ -55,8 +55,8 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 84                  // bump every release so devices take it as an update
-        versionName = "2.59.0"
+        versionCode = 94                  // bump every release so devices take it as an update
+        versionName = "2.66.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
